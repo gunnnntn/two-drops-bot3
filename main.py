@@ -16,8 +16,8 @@ ENTRY = (
 MAX_CHARS = 180
 
 
-def output_path() -> str:
-    """Pick the first writable destination, in kit order."""
+def output_candidates() -> list:
+    """Destinations in kit order: /output, $MAKEFUN_OUTPUT_DIR, cwd."""
     candidates = []
     if os.path.isdir("/output"):
         candidates.append("/output/entry.txt")
@@ -25,22 +25,28 @@ def output_path() -> str:
     if env_dir:
         candidates.append(os.path.join(env_dir, "entry.txt"))
     candidates.append(os.path.join(os.getcwd(), "entry.txt"))
-    for path in candidates:
-        folder = os.path.dirname(path)
-        if folder and os.path.isdir(folder) and os.access(folder, os.W_OK):
-            return path
-    return candidates[-1]
+    return candidates
 
 
 def main() -> int:
     if not (1 <= len(ENTRY) <= MAX_CHARS) or not ENTRY.strip():
         print("entry violates the 1-180 character gate", file=sys.stderr)
         return 1
-    path = output_path()
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(ENTRY + "\n")
-    print(ENTRY)
-    return 0
+    last_error = None
+    for path in output_candidates():
+        folder = os.path.dirname(path)
+        if folder and not os.path.isdir(folder):
+            continue
+        try:
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(ENTRY + "\n")
+        except OSError as error:  # unwritable destination: try the next
+            last_error = error
+            continue
+        print(ENTRY)
+        return 0
+    print(f"no writable output destination: {last_error}", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":
